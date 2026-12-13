@@ -15,6 +15,9 @@ if (!Vars.headless && Vars.mobile) {
         if (!slot) return;
 
         var leftHud = Vars.ui.hudGroup.find("overlaymarker");
+        var buttons = leftHud && leftHud.find("mobile buttons");
+        var waves = leftHud && leftHud.find("waves/editor");
+        var performanceHud = leftHud && leftHud.find("fps/ping");
         var rightHud = Vars.ui.hudGroup.find("minimap/position");
         var settings = Core.settings;
         var prefs = Vars.ui.settings.graphics;
@@ -60,7 +63,16 @@ if (!Vars.headless && Vars.mobile) {
             if (!rebuilt && width === screen && now < checkAt) return;
             checkAt = now + 200;
 
-            var lw = leftHud && leftHud.visible ? leftHud.getPrefWidth() : 0;
+            // Arc keeps the FPS column in the overlay's preferred width even
+            // when hidden. Only reserve the visible menu and wave stack then.
+            var lw = 0;
+            if (leftHud && leftHud.visible) {
+                lw = leftHud.getPrefWidth();
+                if (performanceHud && !performanceHud.visible && buttons && waves) {
+                    var controls = Math.max(buttons.getWidth(), waves.getWidth());
+                    if (controls > 0) lw = controls;
+                }
+            }
             var rw = rightHud && rightHud.visible ? rightHud.getPrefWidth() : 0;
             var bottom = Math.max(lw ? leftHud.getPrefHeight() : 0,
                                   rw ? rightHud.getPrefHeight() : 0);
@@ -93,15 +105,12 @@ if (!Vars.headless && Vars.mobile) {
                 panel.setBackground(shade);
                 var w = panel.getPrefWidth(), h = panel.getPrefHeight();
                 var unit = Scl.scl();
-                // Stay centred if possible. In portrait, avoid shrinking to illegible text.
+                // Keep both rows on the same centre line. Reserve equal room on
+                // each side, then move down if the remaining strip is too narrow.
                 var gap = 5 * unit;
-                var free = width - left - right - 2 * gap;
+                var free = width - 2 * (Math.max(left, right) + gap);
                 var lower = free < w * Math.min(0.75, scale);
                 var fit = Math.min(scale, (lower ? width * 0.94 : free) / Math.max(1, w));
-                var centre = (width - w * fit) / 2;
-                var x = lower ? centre : Math.max(left + gap,
-                    Math.min(centre, width - right - gap - w * fit));
-                frame.translation.set(x - centre, 0);
                 panel.setSize(w, h);
                 panel.setScale(fit);
                 box.size(w * fit / unit, h * fit / unit).padTop(offset + (lower ? (below + gap) / unit : 0));
