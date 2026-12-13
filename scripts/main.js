@@ -256,6 +256,103 @@ if (!Vars.headless && Vars.mobile) {
             row.invalidateHierarchy();
         }
 
+        // Vanilla top notifications live directly under the scene root. Match
+        // their layout AND action sequence, leaving positioned popups alone.
+        var hud = Vars.ui.hudGroup;
+        var stackBottom = -1;
+        var topCenter = Align.top | Align.center;
+
+        function hudBottom() {
+            // Hidden boss and mission rows still contribute to preferred height.
+            // Measure the visible rows after the HUD has updated this frame.
+            hud.validate();
+            info.validate();
+            var actors = info.getChildren();
+            var bottom = 0;
+            for (var i = 0; i < actors.size; i++) {
+                var part = actors.get(i);
+                if (part.visible && part.getHeight() > 0) {
+                    bottom = Math.max(bottom, info.getHeight() - part.y);
+                }
+            }
+            return bottom;
+        }
+
+        function followNotification(outer, body, sliding) {
+            var original = outer.getMarginTop();
+            var touch = outer.touchable;
+            var moving = false;
+            var follower = new Element();
+            follower.touchable = Touchable.disabled;
+            // A child acts after its parent's actions, including translateBy.
+            // It goes away with the toast, without replacing any game callbacks.
+            follower.update(run(function () {
+                if (!outer.parent || body.parent !== outer) return;
+                var unit = Scl.scl();
+                var active = hud.visible && info.visible && enabled && count > 0;
+                if (moving !== active) {
+                    moving = active;
+                    if (sliding) {
+                        outer.setClip(active);
+                        outer.touchable = active ? Touchable.disabled : touch;
+                    }
+                    if (!active) {
+                        body.translation.y = 0;
+                        outer.marginTop(original / unit);
+                        outer.invalidate();
+                    }
+                }
+                if (!active) return;
+                if (stackBottom < 0) stackBottom = hudBottom();
+                var h = body.getPrefHeight();
+                var slide = sliding ? outer.translation.y : 0;
+                // Cancel the parent translation at the clip edge only. The
+                // content still follows the game's original easing and timing.
+                var margin = stackBottom + (sliding ? 4 * unit + slide : 0);
+                if (sliding) body.translation.y = slide;
+                if (Math.abs(outer.getMarginTop() - margin) > 0.01) {
+                    outer.marginTop(margin / unit);
+                    outer.invalidate();
+                }
+                // Only reserve the visible portion when two slides overlap.
+                stackBottom += sliding ? Math.max(0, h - slide) + 4 * unit : h + 10 * unit;
+            }));
+            outer.addChild(follower);
+        }
+
+        function scanNotifications() {
+            stackBottom = -1;
+            if (!info.visible || !enabled || count <= 0) return;
+            var roots = Core.scene.getElements();
+            for (var i = 0; i < roots.size; i++) {
+                var t = roots.get(i);
+                if (!(t instanceof Table) || t.name != null || !t.hasActions() ||
+                    t.getAlign() !== topCenter || t.getBackground() != null ||
+                    t.getChildren().size !== 1 || t.getCells().size !== 1) continue;
+                var seq = t.getActions().first();
+                if (!(seq instanceof SequenceAction)) continue;
+                var steps = seq.getActions();
+                var body = t.getCells().first().get();
+                if (body instanceof Table && body.getBackground() === Tex.button &&
+                    body.getCells().size === 2 && body.getCells().get(1).get() instanceof Label &&
+                    steps.size >= 2 && steps.first() instanceof TranslateByAction) {
+                    followNotification(t, body, true);
+                } else if (t.touchable === Touchable.disabled &&
+                    ((body instanceof Label && steps.size === 2) ||
+                     (body instanceof Table && body.getBackground() === Styles.black3 &&
+                      steps.size === 3 && steps.first() instanceof DelayAction)) &&
+                    steps.get(steps.size - 2) instanceof AlphaAction &&
+                    steps.peek() instanceof RemoveActorAction) {
+                    followNotification(t, body, false);
+                }
+            }
+        }
+
+        var scanner = new Element();
+        scanner.touchable = Touchable.disabled;
+        scanner.update(run(scanNotifications));
+        hud.addChild(scanner);
+
         Events.on(ResetEvent, cons(function () { count = -1; }));
         panel.setTransform(true);
         panel.setOrigin(0, 0);
