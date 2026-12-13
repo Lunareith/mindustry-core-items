@@ -28,17 +28,17 @@ Lunareith/mindustry-core-items
 | 物资栏顶部间距 | 0 | 0–100 个界面单位 |
 | 物资栏背景不透明度 | 60% | 0%–100% |
 
-横屏暂停时，原版「暂停」提示紧贴物资栏下方，背景与物资栏等宽。暂停和恢复时物资栏保持原位。竖屏、关闭物资栏或列表为空时，沿用游戏原本的暂停布局。
+横屏时，「暂停」和「核心正在遭受攻击」共用物资栏下方的一行。两条提示切换时，旧文字用 60 毫秒淡出，新文字再用 60 毫秒淡入。背景与物资栏等宽，切换时保持原位。暂停期间警报计时停止，恢复游戏后继续显示剩余时间。没有提示时不占空间。竖屏、关闭物资栏或列表为空时，沿用游戏原本的提示布局。
 
-物资栏与「核心正在遭受攻击」提示共用一条中线。隐藏帧率面板后，物资栏会利用空出的空间。两侧空间不足时，物资栏会居中缩小，屏幕过窄时则移到两侧控件下方。如果摄像头开孔挡住数字，可以增大顶部间距。
+隐藏帧率面板后，物资栏会利用空出的空间。两侧空间不足时，物资栏会居中缩小，屏幕过窄时则移到两侧控件下方。如果摄像头开孔挡住数字，可以增大顶部间距。
 
 ## 兼容性
 
 - 面向安卓，最低游戏版本为 build 146。纯客户端脚本，服务器和其他玩家无需安装。桌面端保留游戏自带的物资栏。
 - 复用原版 [CoreItemsDisplay](https://github.com/Anuken/Mindustry/blob/v160.8/core/src/mindustry/ui/CoreItemsDisplay.java)，库存读取和数量更新由游戏负责。模组物资遵循相同的显示规则。
-- 在 v146 和 v160.8 的脚本引擎及界面组件上做了模拟测试，覆盖连续暂停和恢复、受袭提示、库存变化、触摸命中、设置和换图重置。尚未在安卓真机测试。
+- 在 v146 和 v160.8 的脚本引擎及界面组件上做了模拟测试，覆盖连续暂停和恢复、提示淡入淡出、受袭计时、库存变化、触摸命中、设置和换图重置。尚未在安卓真机测试。
 - 其他修改顶部界面的模组可能影响布局。如出现重叠，先停用其他库存栏模组。若无法识别原版组件，本模组会跳过挂载。
 
 ## English
 
-Show the native desktop core inventory on Mindustry mobile. Import `Lunareith/mindustry-core-items` in the Mods menu or import the ZIP directly, then restart. In landscape, the pause banner appears directly below the inventory without shifting it. Open Settings → Graphics to adjust visibility, scale, columns, top margin and background opacity.
+Show the native desktop core inventory on Mindustry mobile. Import `Lunareith/mindustry-core-items` in the Mods menu or import the ZIP directly, then restart. In landscape, the pause and core attack messages share one row below the inventory. Only the text fades during the 120 ms switch. The native warning timer stops while paused. Open Settings → Graphics to adjust visibility, scale, columns, top margin and background opacity.

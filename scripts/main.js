@@ -29,12 +29,12 @@ if (!Vars.headless && Vars.mobile) {
         prefs.sliderPref("lci-offset", 0, 0, 100, 2, number);
         prefs.sliderPref("lci-opacity", 60, 0, 100, 5, percent);
 
-        // Occupy the original row between the pause indicator and core alerts.
-        // The outer table reserves the scaled height. Only the panel is scaled.
+        // Reserve the scaled inventory height above an optional status line.
         var row = new Table();
         row.name = "lci-row";
         row.touchable = Touchable.disabled;
         var frame = new WidgetGroup();
+        frame.touchable = Touchable.disabled;
         var box = row.add(frame).size(0);
         var after = new Element();
         var enabled = true;
@@ -59,41 +59,119 @@ if (!Vars.headless && Vars.mobile) {
         var gapHeight = canDock ? heightCell.minHeight() / Scl.scl() : 0;
         var sideCell = canDock && banner.getCells().size === 2 ? banner.getCells().get(1) : null;
         var side = sideCell && sideCell.get();
-        var dock = new WidgetGroup();
-        var dockCell = row.row().add(dock).size(0);
-        var docked = false;
-        var wasTransform = canDock && banner.isTransform();
 
-        function layoutPause(show, pixels, unit) {
-            if (show !== docked) {
-                // Preserve the vanilla Collapser's position in the update order.
-                // Reattaching it can briefly restore a stale gap on resume.
-                heightCell.height(show ? 0 : gapHeight);
-                spacer.invalidateHierarchy();
-                if (show) {
-                    if (side) sideCell.clearElement();
-                    dock.addChild(banner);
-                    banner.setTransform(true);
-                    banner.setPosition(0, 0);
-                } else {
-                    home.setElement(banner);
-                    if (side) sideCell.setElement(side);
-                    banner.setScale(1);
-                    banner.setTransform(wasTransform);
-                    dockCell.size(0);
-                    paused.invalidateHierarchy();
-                }
-                docked = show;
+        // Keep the native damage timer and visibility predicates running. Only
+        // replace the animated container's contents while the HUD is docked.
+        var group = panel.parent.parent;
+        var cells = group.getCells();
+        var alert = cells.size === 2 ? cells.get(1).get() : null;
+        var notice = alert instanceof Collapser && alert.getChildren().size === 1
+            ? alert.getChildren().first() : null;
+        var attackText = notice instanceof Table && notice.getCells().size === 1
+            ? notice.getCells().first().get() : null;
+        canDock = !!(canDock && attackText instanceof Label);
+        var pauseText = canDock ? banner.getCells().first().get() : null;
+        var placeholder = new Table();
+        var dock = new WidgetGroup();
+        dock.touchable = Touchable.childrenOnly;
+        var dockCell = row.row().add(dock).size(0);
+        var docked = false, collapsed = null;
+        var pauseTransform = canDock && banner.isTransform();
+        var attackTransform = canDock && notice.isTransform();
+        var current = null, target = null, opacityAtStart = 1, fadeAlpha = 1, started = 0;
+        var statusHeight = 0, statusWidth = 0;
+        var halfFade = 60; // milliseconds per half, independent of game speed
+
+        function syncAlert() {
+            if (collapsed === alert.isCollapsed()) return;
+            collapsed = alert.isCollapsed();
+            // A zero-height placeholder cannot finish a vanilla slide action.
+            alert.clearActions();
+            alert.setCollapsed(collapsed, false);
+            alert.touchable = Touchable.disabled;
+        }
+
+        function setDock(active) {
+            docked = active;
+            heightCell.height(active ? 0 : gapHeight);
+            spacer.invalidateHierarchy();
+            if (active) {
+                if (side) sideCell.clearElement();
+                alert.setTable(placeholder);
+                syncAlert();
+                dock.addChild(banner);
+                dock.addChild(notice);
+                banner.visible = notice.visible = false;
+                banner.setTransform(true);
+                notice.setTransform(true);
+                banner.setPosition(0, 0);
+                notice.setPosition(0, 0);
+            } else {
+                current = target = collapsed = null;
+                dockCell.size(0);
+                row.touchable = Touchable.disabled;
+                banner.visible = notice.visible = true;
+                pauseText.color.a = attackText.color.a = 1;
+                banner.setScale(1);
+                notice.setScale(1);
+                banner.setTransform(pauseTransform);
+                notice.setTransform(attackTransform);
+                home.setElement(banner);
+                if (side) sideCell.setElement(side);
+                alert.setTable(notice);
+                alert.clearActions();
+                alert.setCollapsed(alert.isCollapsed(), false);
+                paused.invalidateHierarchy();
             }
-            if (show) {
-                // Match the rendered inventory width even when the grid is scaled.
-                var base = Math.max(pixels, banner.getPrefWidth());
-                var ratio = pixels / base;
-                var height = home.minHeight() || 36 * unit;
-                banner.setSize(base, height);
-                banner.setScale(ratio);
-                dockCell.size(pixels / unit, height * ratio / unit);
+        }
+
+        function layoutStatus(active, pixels, unit) {
+            if (active !== docked) setDock(active);
+            if (!active) return;
+            // Size both states identically, even with a narrow inventory or
+            // a long translation. Only one background is ever drawn.
+            var base = Math.max(pixels, banner.getPrefWidth(), notice.getPrefWidth());
+            var ratio = pixels / base;
+            var height = home.minHeight() || 36 * unit;
+            banner.setSize(base, height);
+            notice.setSize(base, height);
+            banner.setScale(ratio);
+            notice.setScale(ratio);
+            statusWidth = pixels / unit;
+            statusHeight = height * ratio / unit;
+            if (target) dockCell.size(statusWidth, statusHeight);
+        }
+
+        function updateStatus(now) {
+            syncAlert();
+            var next = paused.visible ? banner : (collapsed ? null : notice);
+            if (!!target !== !!next) {
+                if (next) dockCell.size(statusWidth, statusHeight);
+                else dockCell.size(0);
+                row.invalidateHierarchy();
+                current = target = next;
+                opacityAtStart = 1;
+                started = now;
+            } else if (next === target && fadeAlpha === 1 && current === target) {
+                return;
+            } else if (next !== target) {
+                // Reverse from the last visible opacity on rapid taps.
+                opacityAtStart = current === next ? fadeAlpha : -fadeAlpha;
+                target = next;
+                started = now;
             }
+            var progress = opacityAtStart + Math.max(0, now - started) / halfFade;
+            if (progress >= 0) current = target;
+            fadeAlpha = Math.min(1, Math.abs(progress));
+            // Hidden tables skipped act() this frame. Refresh their native
+            // colour / text before the first visible frame.
+            if (current && !current.visible) current.act(0);
+            banner.visible = current === banner;
+            notice.visible = current === notice;
+            pauseText.color.a = banner.visible ? fadeAlpha : 1;
+            attackText.color.a = notice.visible ? fadeAlpha : 1;
+            row.touchable = notice.visible && target === notice
+                ? Touchable.childrenOnly : Touchable.disabled;
         }
 
         // The game recreates the icon/label pairs when it discovers a new item.
@@ -108,13 +186,11 @@ if (!Vars.headless && Vars.mobile) {
             }
         }
 
-        function refresh() {
+        function refresh(now) {
             var n = panel.getChildren().size;
             var width = info.getWidth() || Core.graphics.getWidth();
-            var now = Time.millis();
             var rebuilt = n !== count;
-            // Check pause transitions every frame, independently of preferences.
-            var showing = canDock && paused.visible && !Core.graphics.isPortrait();
+            var showing = canDock && !Core.graphics.isPortrait();
             if (!rebuilt && width === screen && now < checkAt &&
                 !!(showing && enabled && n) === docked) return;
             checkAt = now + 200;
@@ -176,7 +252,7 @@ if (!Vars.headless && Vars.mobile) {
             } else {
                 box.size(0).padTop(0);
             }
-            layoutPause(show, pixels, unit);
+            layoutStatus(show, pixels, unit);
             row.invalidateHierarchy();
         }
 
@@ -186,9 +262,13 @@ if (!Vars.headless && Vars.mobile) {
         panel.setPosition(0, 0);
         frame.addChild(panel);
         // Run after vanilla updates, outside its child iteration.
-        after.update(run(refresh));
-        frame.addChild(after);
         slot.setElement(row);
+        after.update(run(function () {
+            var now = Time.millis();
+            refresh(now);
+            if (docked) updateStatus(now);
+        }));
+        group.addChild(after);
         row.invalidateHierarchy();
     }));
 }

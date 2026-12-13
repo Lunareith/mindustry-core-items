@@ -3,7 +3,7 @@
   "displayName": "Core Items · 核心物资栏",
   "author": "Lunareith",
   "description": "在移动端顶部显示桌面版原生核心物资栏。可在图形设置中调整布局。\nNative desktop core inventory on mobile. Customise it in Graphics.",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "minGameVersion": "146",
   "hidden": true,
   "repo": "Lunareith/mindustry-core-items"
