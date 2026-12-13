@@ -43,6 +43,59 @@ if (!Vars.headless && Vars.mobile) {
         var left = 0, right = 0, below = 0;
         var scale = 1, offset = 0;
 
+        // The vanilla banner is a separate HUD layer. Its visibility predicate
+        // handles multiplayer, HUD hiding, and the campaign sector-loss message.
+        var paused = Vars.ui.hudGroup.find("paused");
+        var home = paused && paused.getCells().size ? paused.getCells().first() : null;
+        var banner = home && home.get();
+        var pauseGap = info.getCells().first().get();
+        var spacer = pauseGap instanceof Collapser && pauseGap.getChildren().size
+            ? pauseGap.getChildren().first() : null;
+        var heightCell = spacer instanceof Table && spacer.getCells().size === 1
+            ? spacer.getCells().first() : null;
+        var canDock = !!(heightCell && !heightCell.get() && banner instanceof Table &&
+            banner.getCells().size && banner.getCells().size <= 2 &&
+            banner.getCells().first().get() instanceof Label);
+        var gapHeight = canDock ? heightCell.minHeight() / Scl.scl() : 0;
+        var sideCell = canDock && banner.getCells().size === 2 ? banner.getCells().get(1) : null;
+        var side = sideCell && sideCell.get();
+        var dock = new WidgetGroup();
+        var dockCell = row.row().add(dock).size(0);
+        var docked = false;
+        var wasTransform = canDock && banner.isTransform();
+
+        function layoutPause(show, pixels, unit) {
+            if (show !== docked) {
+                // Preserve the vanilla Collapser's position in the update order.
+                // Reattaching it can briefly restore a stale gap on resume.
+                heightCell.height(show ? 0 : gapHeight);
+                spacer.invalidateHierarchy();
+                if (show) {
+                    if (side) sideCell.clearElement();
+                    dock.addChild(banner);
+                    banner.setTransform(true);
+                    banner.setPosition(0, 0);
+                } else {
+                    home.setElement(banner);
+                    if (side) sideCell.setElement(side);
+                    banner.setScale(1);
+                    banner.setTransform(wasTransform);
+                    dockCell.size(0);
+                    paused.invalidateHierarchy();
+                }
+                docked = show;
+            }
+            if (show) {
+                // Match the rendered inventory width even when the grid is scaled.
+                var base = Math.max(pixels, banner.getPrefWidth());
+                var ratio = pixels / base;
+                var height = home.minHeight() || 36 * unit;
+                banner.setSize(base, height);
+                banner.setScale(ratio);
+                dockCell.size(pixels / unit, height * ratio / unit);
+            }
+        }
+
         // The game recreates the icon/label pairs when it discovers a new item.
         // Only reflow these same actors for a non-default grid or a setting change.
         function reflow(cols) {
@@ -60,7 +113,10 @@ if (!Vars.headless && Vars.mobile) {
             var width = info.getWidth() || Core.graphics.getWidth();
             var now = Time.millis();
             var rebuilt = n !== count;
-            if (!rebuilt && width === screen && now < checkAt) return;
+            // Check pause transitions every frame, independently of preferences.
+            var showing = canDock && paused.visible && !Core.graphics.isPortrait();
+            if (!rebuilt && width === screen && now < checkAt &&
+                !!(showing && enabled && n) === docked) return;
             checkAt = now + 200;
 
             // Arc keeps the FPS column in the overlay's preferred width even
@@ -81,7 +137,8 @@ if (!Vars.headless && Vars.mobile) {
             var zoom = settings.getInt("lci-scale", 100) / 100;
             var top = settings.getInt("lci-offset", 0);
             var alpha = settings.getInt("lci-opacity", 60);
-            if (!rebuilt && width === screen && lw === left && rw === right &&
+            var show = !!(showing && on && n);
+            if (!rebuilt && show === docked && width === screen && lw === left && rw === right &&
                 bottom === below && on === enabled && cols === columns &&
                 zoom === scale && top === offset && alpha === opacity) return;
 
@@ -101,10 +158,11 @@ if (!Vars.headless && Vars.mobile) {
             panel.visible = enabled;
             offset = top;
 
+            var unit = Scl.scl();
+            var pixels = 0;
             if (enabled && n) {
                 panel.setBackground(shade);
                 var w = panel.getPrefWidth(), h = panel.getPrefHeight();
-                var unit = Scl.scl();
                 // Keep both rows on the same centre line. Reserve equal room on
                 // each side, then move down if the remaining strip is too narrow.
                 var gap = 5 * unit;
@@ -113,10 +171,12 @@ if (!Vars.headless && Vars.mobile) {
                 var fit = Math.min(scale, (lower ? width * 0.94 : free) / Math.max(1, w));
                 panel.setSize(w, h);
                 panel.setScale(fit);
-                box.size(w * fit / unit, h * fit / unit).padTop(offset + (lower ? (below + gap) / unit : 0));
+                pixels = w * fit;
+                box.size(pixels / unit, h * fit / unit).padTop(offset + (lower ? (below + gap) / unit : 0));
             } else {
                 box.size(0).padTop(0);
             }
+            layoutPause(show, pixels, unit);
             row.invalidateHierarchy();
         }
 
