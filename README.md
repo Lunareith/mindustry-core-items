@@ -1,2 +1,42 @@
-# mindustry-core-items
-在 Mindustry 移动端显示原版核心物资栏 · Native core inventory HUD for Mindustry mobile
+# Core Items · 核心物资栏
+
+在 Mindustry 安卓版顶部显示本队的核心库存。沿用桌面版的物资图标、数量缩写、排列顺序和半透明黑底。整块物资栏允许触摸穿透，可以直接在上面拖动画面。
+
+[下载 ZIP](https://github.com/Lunareith/mindustry-core-items/archive/refs/heads/main.zip) · [反馈问题](https://github.com/Lunareith/mindustry-core-items/issues)
+
+## 安装
+
+在游戏的「模组」页面选择「从 GitHub 导入」，输入下方仓库名，按提示重启游戏。
+
+```text
+Lunareith/mindustry-core-items
+```
+
+也可以直接下载 ZIP，在「模组」页面选择从文件导入，无需解压。两种方式任选一种。
+
+## 显示与调整
+
+进入有己方核心的地图，物资首次进入核心后就会显示。本局已出现的物资耗尽后保留数字 0。切换地图后，列表随原版界面重置。
+
+打开「设置 → 图形」即可调整下列选项。默认每行 4 种，7 种物资会排成两行，第一行 4 种，第二行 3 种。
+
+| 选项 | 默认值 | 可调范围 |
+| --- | --- | --- |
+| 显示核心物资栏 | 开启 | 开启或关闭 |
+| 物资栏缩放 | 100% | 50%–150% |
+| 每行物资数量 | 4 | 2–8 |
+| 物资栏顶部间距 | 0 | 0–100 个界面单位 |
+| 物资栏背景不透明度 | 60% | 0%–100% |
+
+横屏时物资栏优先居中，空间不足时会避让左侧的菜单和右侧的小地图。屏幕过窄时会移到两侧控件下方。如果摄像头开孔挡住数字，可以增大顶部间距。
+
+## 兼容性
+
+- 面向安卓，最低游戏版本为 build 146。纯客户端脚本，服务器和其他玩家无需安装。桌面端保留游戏自带的物资栏。
+- 复用原版 [CoreItemsDisplay](https://github.com/Anuken/Mindustry/blob/v160.8/core/src/mindustry/ui/CoreItemsDisplay.java)，库存读取和数量更新由游戏负责。模组物资遵循相同的显示规则。
+- 在 v146 和 v160.8 的脚本引擎及界面组件上做了模拟测试，覆盖布局、库存变化、触摸命中、设置和换图重置。尚未在安卓真机测试。
+- 其他修改顶部界面的模组可能影响布局。如出现重叠，先停用其他库存栏模组。若无法识别原版组件，本模组会跳过挂载。
+
+## English
+
+Show the native desktop core inventory on Mindustry mobile. Import `Lunareith/mindustry-core-items` in the Mods menu or import the ZIP directly, then restart. Open Settings → Graphics to adjust visibility, scale, columns, top margin and background opacity.

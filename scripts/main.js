@@ -1,0 +1,125 @@
+// Keep the vanilla CoreItemsDisplay, including its own inventory and reset logic.
+if (!Vars.headless && Vars.mobile) {
+    Events.on(ClientLoadEvent, cons(function () {
+        var info = Vars.ui.hudGroup.find("coreinfo");
+        var panel = info && info.find(boolf(function (e) {
+            return e instanceof CoreItemsDisplay;
+        }));
+        if (!panel || !(panel.parent instanceof Collapser) ||
+            !(panel.parent.parent instanceof Table)) {
+            Log.warn("[Core Items] Unrecognised HUD layout. Leaving it unchanged.");
+            return;
+        }
+
+        var slot = panel.parent.parent.getCell(panel.parent);
+        if (!slot) return;
+
+        var leftHud = Vars.ui.hudGroup.find("overlaymarker");
+        var rightHud = Vars.ui.hudGroup.find("minimap/position");
+        var settings = Core.settings;
+        var prefs = Vars.ui.settings.graphics;
+        function percent(v) { return v + "%"; }
+        function number(v) { return "" + v; }
+        prefs.checkPref("lci-enabled", true);
+        prefs.sliderPref("lci-scale", 100, 50, 150, 5, percent);
+        prefs.sliderPref("lci-columns", 4, 2, 8, 1, number);
+        prefs.sliderPref("lci-offset", 0, 0, 100, 2, number);
+        prefs.sliderPref("lci-opacity", 60, 0, 100, 5, percent);
+
+        // Occupy the original row between the pause indicator and core alerts.
+        // The outer table reserves the scaled height. Only the panel is scaled.
+        var row = new Table();
+        row.name = "lci-row";
+        row.touchable = Touchable.disabled;
+        var frame = new WidgetGroup();
+        var box = row.add(frame).size(0);
+        var after = new Element();
+        var enabled = true;
+        var count = -1, columns = 4, opacity = -1;
+        var screen = -1, checkAt = 0, shade;
+        var left = 0, right = 0, below = 0;
+        var scale = 1, offset = 0;
+
+        // The game recreates the icon/label pairs when it discovers a new item.
+        // Only reflow these same actors for a non-default grid or a setting change.
+        function reflow(cols) {
+            var actors = panel.getChildren().copy();
+            panel.clearChildren();
+            for (var i = 0; i < actors.size; i += 2) {
+                panel.add(actors.get(i)).size(Vars.iconSmall).padRight(3);
+                panel.add(actors.get(i + 1)).padRight(3).minWidth(52).left();
+                if ((i / 2 + 1) % cols === 0) panel.row();
+            }
+        }
+
+        function refresh() {
+            var n = panel.getChildren().size;
+            var width = info.getWidth() || Core.graphics.getWidth();
+            var now = Time.millis();
+            var rebuilt = n !== count;
+            if (!rebuilt && width === screen && now < checkAt) return;
+            checkAt = now + 200;
+
+            var lw = leftHud && leftHud.visible ? leftHud.getPrefWidth() : 0;
+            var rw = rightHud && rightHud.visible ? rightHud.getPrefWidth() : 0;
+            var bottom = Math.max(lw ? leftHud.getPrefHeight() : 0,
+                                  rw ? rightHud.getPrefHeight() : 0);
+            var on = settings.getBool("lci-enabled", true);
+            var cols = settings.getInt("lci-columns", 4);
+            var zoom = settings.getInt("lci-scale", 100) / 100;
+            var top = settings.getInt("lci-offset", 0);
+            var alpha = settings.getInt("lci-opacity", 60);
+            if (!rebuilt && width === screen && lw === left && rw === right &&
+                bottom === below && on === enabled && cols === columns &&
+                zoom === scale && top === offset && alpha === opacity) return;
+
+            if (n && (rebuilt ? cols !== 4 : cols !== columns)) reflow(cols);
+            if (alpha !== opacity) {
+                shade = alpha === 60 ? Styles.black6 : Tex.whiteui.tint(0, 0, 0, alpha / 100);
+            }
+            count = n;
+            screen = width;
+            left = lw;
+            right = rw;
+            below = bottom;
+            columns = cols;
+            scale = zoom;
+            opacity = alpha;
+            enabled = on;
+            panel.visible = enabled;
+            offset = top;
+
+            if (enabled && n) {
+                panel.setBackground(shade);
+                var w = panel.getPrefWidth(), h = panel.getPrefHeight();
+                var unit = Scl.scl();
+                // Stay centred if possible. In portrait, avoid shrinking to illegible text.
+                var gap = 5 * unit;
+                var free = width - left - right - 2 * gap;
+                var lower = free < w * Math.min(0.75, scale);
+                var fit = Math.min(scale, (lower ? width * 0.94 : free) / Math.max(1, w));
+                var centre = (width - w * fit) / 2;
+                var x = lower ? centre : Math.max(left + gap,
+                    Math.min(centre, width - right - gap - w * fit));
+                frame.translation.set(x - centre, 0);
+                panel.setSize(w, h);
+                panel.setScale(fit);
+                box.size(w * fit / unit, h * fit / unit).padTop(offset + (lower ? (below + gap) / unit : 0));
+            } else {
+                box.size(0).padTop(0);
+            }
+            row.invalidateHierarchy();
+        }
+
+        Events.on(ResetEvent, cons(function () { count = -1; }));
+        panel.setTransform(true);
+        panel.setOrigin(0, 0);
+        panel.setPosition(0, 0);
+        frame.addChild(panel);
+        // Run after vanilla updates, outside its child iteration.
+        after.update(run(refresh));
+        frame.addChild(after);
+        slot.setElement(row);
+        row.invalidateHierarchy();
+    }));
+}
